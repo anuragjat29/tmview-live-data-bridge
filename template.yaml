@@ -1,0 +1,53 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: TMview live data bridge
+
+Parameters:
+  ProxySecretArn:
+    Type: String
+    NoEcho: true
+    Description: ARN of the Secrets Manager secret containing the proxy URL template
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 1
+        ThrottlingBurstLimit: 2
+
+  BridgeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: app.handler.lambda_handler
+      Runtime: python3.12
+      Timeout: 30
+      MemorySize: 256
+      Environment:
+        Variables:
+          PROXY_SECRET_ARN: !Ref ProxySecretArn
+          MIN_DELAY_SECONDS: '1.5'
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref ProxySecretArn
+      Events:
+        Search:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /search
+            Method: GET
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /health
+            Method: GET
+
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
